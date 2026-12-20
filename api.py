@@ -13,7 +13,7 @@ def get_db():
     except FileNotFoundError:
         cred = credentials.Certificate({
             "type": "service_account",
-            "project_id": "enigmaescape-6506f",
+            "project_id": st.secrets.get("project_id", "enigmaescape-6506f"),
             "private_key_id": st.secrets["private_key_id"],
             "private_key": st.secrets["private_key"],
             "client_email": st.secrets["client_email"],
