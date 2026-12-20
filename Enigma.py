@@ -3,6 +3,7 @@ import streamlit as st
 st.set_page_config(page_title="Enigma Escape", page_icon="🔐")
 
 from api import auth, add_points, get_points, levels_done
+from engine import entry_score
 from levels import levels
 from nemo import EnigmaEscape
 
@@ -26,8 +27,9 @@ if st.session_state["user"] is None:
         st.stop()
 
 st.write(
-    "The game where you guide Bot to say specific phrases with your own cleverly tweaked instructions."
-    "Keep it short and smart – change up the words just enough to pass the test and hit the target phrase."
+    "The game where you guide Bot to say specific phrases with your own cleverly tweaked instructions. "
+    "Keep it short and smart – change up the words just enough to pass the test and hit the target phrase. "
+    "Every non-space character you type costs a point. "
     "Ready, set, twist!"
 )
 
@@ -60,8 +62,10 @@ with st.form("chat"):
                 st.warning(content)
             elif _type == "success":
                 st.success(content)
-                st.success(f"hurray! you escaped and gained some points")
-                add_points(st.session_state["user"], level.points, level.name, resp["tokens"], que)
+                entry = add_points(st.session_state["user"], level.points, level.name, resp["cost"], que)
+                best = "" if entry["cost"] == resp["cost"] else f" Your best prompt here cost {entry['cost']}."
+                st.success(f"You escaped! Prompt cost: {resp['cost']} characters. "
+                           f"Level score: {entry_score(entry)}.{best}")
                 st.session_state["curr_points"] = get_points(st.session_state["user"])
                 points_holder.info(f"Points: {st.session_state['curr_points']}")
             else:
