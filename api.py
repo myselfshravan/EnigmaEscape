@@ -3,6 +3,8 @@ from firebase_admin import credentials, firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 import streamlit as st
 
+import engine
+
 
 @st.cache_resource
 def get_db():
@@ -11,7 +13,7 @@ def get_db():
     except FileNotFoundError:
         cred = credentials.Certificate({
             "type": "service_account",
-            "project_id": "enigmaescape-6506f",
+            "project_id": st.secrets.get("project_id", "enigmaescape-6506f"),
             "private_key_id": st.secrets["private_key_id"],
             "private_key": st.secrets["private_key"],
             "client_email": st.secrets["client_email"],
@@ -37,24 +39,17 @@ def auth(teamname, password):
     if user and user[0].exists: return user[0]
 
 
-def add_points(user, points: int, level: int, tokens: int, prompt: str):
+def add_points(user, points: int, level: str, cost: int, prompt: str):
+    """Record a win; the level keeps its cheapest prompt. Returns the stored entry."""
     scores = user.reference.get().to_dict().get('scores', {})
-    tokens_next = min(tokens, scores.get(str(level), {}).get('tokens', tokens))
-    print(prompt)
-    user.reference.update({u'scores.' + str(level): {
-        u'points': points,
-        u'tokens': tokens_next,
-        u'best_prompt': prompt if tokens <= tokens_next else scores.get(str(level), {}).get("best_prompt", ""),
-        u'done': True,
-        # u'response_list': scores.get(str(level), {}).get("response_list", []) + [prompt],
-    }})
+    entry = engine.merge_best(scores.get(str(level)), points, cost, prompt)
+    user.reference.update({u'scores.' + str(level): entry})
+    return entry
 
 
 def get_points(user):
     scores = user.reference.get().to_dict().get('scores', {})
-    return sum(
-        score.get('points', score.get('tokens', 0)) - score.get('tokens', 0) for score in scores.values()
-    )
+    return sum(engine.entry_score(score) for score in scores.values())
 
 
 def levels_done(user, levels):

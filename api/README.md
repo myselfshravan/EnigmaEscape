@@ -28,15 +28,16 @@ Validates a user's prompt against a level's target phrase and returns the AI's r
 {
     "content": "string",  // AI's response
     "type": "success" | "info" | "warning" | "error",  // Response type
-    "tokens": 123  // Token count (only included for successful matches)
+    "cost": 27,  // Non-space characters in the prompt (only included for successful matches)
+    "tokens": 123  // Provider prompt-token count (only included for successful matches)
 }
 ```
 
 Response Types:
 - `success`: The AI's response matched the target phrase
-- `info`: Normal response, but didn't match the target
-- `warning`: Prompt contained forbidden words
-- `error`: Invalid request or error occurred
+- `info`: Normal response, but didn't match the target. Also used for an empty prompt or an empty answer
+- `warning`: Prompt used a forbidden verb
+- `error`: Prompt used a word from the phrase, or the bot was unavailable (the message says which)
 
 ### 2. Get Levels
 ```http
@@ -77,21 +78,28 @@ Returns API health status.
 
 ## Game Rules
 
-1. Users cannot include words from the target phrase in their prompts
-2. Certain words are forbidden in prompts:
+1. Prompts cannot contain any word of the target phrase, whatever the case or punctuation (`BRUTE!!` counts as `brute`). One-letter pieces inside a phrase word, like the "s" in "world's", don't count, so contractions are fine.
+2. Words that start with these stems are forbidden, so every inflection is caught ("changing", "swapped") while compounds like "exchange" pass:
    - replace
    - swap
    - change
    - modify
    - alter
    - substitute
+3. Empty prompts are rejected before any request is made.
+
+## Model
+
+Every level runs on `openai/gpt-oss-20b` on Groq with `reasoning_effort: "low"` and `include_reasoning: false`. gpt-oss reasons before it answers, and reasoning tokens share the completion budget, so each request sends `max_completion_tokens = max_token + 1024`. The visible answer is then clipped to about `max_token × 4` characters before it is judged.
 
 ## Response Validation
 
 The API uses a combination of techniques to validate if the AI's response matches the target phrase:
 1. Direct string matching after normalization
-2. Fuzzy string matching with a similarity threshold
+2. Fuzzy string matching with a similarity threshold (more than 85%)
 3. Sliding window comparison for partial matches
+
+The rules live in `game/engine.py`, a byte-identical copy of the root `engine.py` that the Streamlit app uses. A test keeps the two in sync.
 
 ## Environment Variables
 
@@ -118,6 +126,7 @@ console.log(result);
 // {
 //     "content": "hello world",
 //     "type": "success",
+//     "cost": 35,
 //     "tokens": 45
 // }
 
@@ -133,13 +142,13 @@ const levels = await fetch('https://your-api.vercel.app/api/levels')
    ```bash
    uv sync
    ```
-3. Create a .env file with:
+3. Create a .env file in `api/` (or the repo root) with:
    ```
    GROQ_API_KEY=your_api_key_here
    ```
-4. Run locally:
+4. Run locally from `api/`, which Vercel also deploys as its own root:
    ```bash
-   uv run flask --app api.index run --host 0.0.0.0 --port 8000
+   cd api && uv run flask --app index run --host 0.0.0.0 --port 8000
    ```
 
 ## Deployment
